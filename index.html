@@ -1,0 +1,1511 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>星光推箱子 · Neon Sokoban</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+    :root {
+      --bg-from: #0f172a;
+      --bg-via: #1e1b4b;
+      --bg-to: #0f172a;
+      --orb-1: rgba(56, 189, 248, 0.28);
+      --orb-2: rgba(192, 132, 252, 0.26);
+      --orb-3: rgba(244, 114, 182, 0.20);
+      --panel-bg: rgba(15, 23, 42, 0.65);
+      --panel-border: rgba(148, 163, 184, 0.22);
+      --accent-from: #38bdf8;
+      --accent-to: #a855f7;
+    }
+
+    body.theme-sakura {
+      --bg-from: #1f102e;
+      --bg-via: #3b1544;
+      --bg-to: #1b1130;
+      --orb-1: rgba(244, 114, 182, 0.34);
+      --orb-2: rgba(251, 146, 60, 0.24);
+      --orb-3: rgba(192, 132, 252, 0.26);
+      --panel-bg: rgba(34, 15, 48, 0.68);
+      --panel-border: rgba(249, 168, 212, 0.26);
+      --accent-from: #f472b6;
+      --accent-to: #fb923c;
+    }
+
+    body.theme-emerald {
+      --bg-from: #071e22;
+      --bg-via: #0c353d;
+      --bg-to: #091c26;
+      --orb-1: rgba(52, 211, 153, 0.30);
+      --orb-2: rgba(56, 189, 248, 0.26);
+      --orb-3: rgba(250, 204, 21, 0.18);
+      --panel-bg: rgba(7, 30, 34, 0.68);
+      --panel-border: rgba(110, 231, 183, 0.24);
+      --accent-from: #34d399;
+      --accent-to: #22d3ee;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: linear-gradient(135deg, var(--bg-from) 0%, var(--bg-via) 50%, var(--bg-to) 100%);
+      color: #f8fafc;
+      min-height: 100vh;
+      overflow-x: hidden;
+      transition: background 0.45s ease;
+    }
+
+    .ambient-orb {
+      position: fixed;
+      border-radius: 9999px;
+      filter: blur(80px);
+      pointer-events: none;
+      z-index: 0;
+      animation: floatOrb 12s ease-in-out infinite alternate;
+    }
+
+    .orb-1 {
+      width: 380px;
+      height: 380px;
+      top: -110px;
+      left: -90px;
+      background: var(--orb-1);
+    }
+
+    .orb-2 {
+      width: 420px;
+      height: 420px;
+      bottom: -130px;
+      right: -100px;
+      background: var(--orb-2);
+      animation-delay: -4s;
+    }
+
+    .orb-3 {
+      width: 280px;
+      height: 280px;
+      top: 40%;
+      left: 55%;
+      background: var(--orb-3);
+      animation-delay: -8s;
+    }
+
+    @keyframes floatOrb {
+      0% { transform: translate(0, 0) scale(1); }
+      100% { transform: translate(28px, -24px) scale(1.08); }
+    }
+
+    .glass-panel {
+      background: var(--panel-bg);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--panel-border);
+      box-shadow: 0 12px 36px -8px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+
+    .gradient-text {
+      background: linear-gradient(90deg, #ffffff 0%, var(--accent-from) 50%, var(--accent-to) 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .btn-vibrant {
+      background: linear-gradient(135deg, var(--accent-from), var(--accent-to));
+      box-shadow: 0 6px 20px -4px rgba(56, 189, 248, 0.45);
+      transition: transform 0.14s ease, filter 0.14s ease, box-shadow 0.14s ease;
+    }
+
+    .btn-vibrant:hover {
+      filter: brightness(1.08);
+      transform: translateY(-1px);
+    }
+
+    .btn-vibrant:active {
+      transform: translateY(1px) scale(0.97);
+    }
+
+    .btn-glass {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      transition: background 0.15s ease, transform 0.12s ease, border-color 0.15s ease;
+    }
+
+    .btn-glass:hover:not(:disabled) {
+      background: rgba(255, 255, 255, 0.16);
+      border-color: rgba(255, 255, 255, 0.28);
+    }
+
+    .btn-glass:active:not(:disabled) {
+      transform: scale(0.95);
+    }
+
+    .btn-glass:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .dpad-btn {
+      width: 50px;
+      height: 50px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.10);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      color: #f8fafc;
+      font-size: 1.2rem;
+      font-weight: 700;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+      transition: background 0.12s ease, transform 0.1s ease;
+      user-select: none;
+    }
+
+    .dpad-btn:hover {
+      background: rgba(255, 255, 255, 0.20);
+    }
+
+    .dpad-btn:active {
+      transform: scale(0.92);
+      background: linear-gradient(135deg, var(--accent-from), var(--accent-to));
+    }
+
+    #boardWrapper {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      max-height: 56vh;
+      min-height: 290px;
+      touch-action: none;
+    }
+
+    #gameCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      border-radius: 18px;
+      cursor: pointer;
+    }
+
+    .modal-backdrop {
+      background: rgba(5, 8, 22, 0.72);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+  </style>
+</head>
+<body class="flex flex-col items-center justify-center p-3 sm:p-5 select-none">
+  <!-- Ambient Background Glows -->
+  <div class="ambient-orb orb-1"></div>
+  <div class="ambient-orb orb-2"></div>
+  <div class="ambient-orb orb-3"></div>
+
+  <!-- Main App Shell -->
+  <main class="relative z-10 w-full max-w-3xl flex flex-col gap-3 sm:gap-4">
+    <!-- Top Header & Toolbar -->
+    <header class="glass-panel rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl btn-vibrant flex items-center justify-center text-xl shadow-lg shrink-0" aria-hidden="true">
+          ✨
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-extrabold tracking-tight gradient-text leading-tight">
+            星光推箱子
+          </h1>
+          <p class="text-xs text-slate-300/85 font-medium" id="levelSubtitle">
+            第 1 / 10 关 · 初试身手
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button id="btnLevels" type="button" class="btn-glass px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold text-white flex items-center gap-1.5" title="选择关卡">
+          <span>📋</span><span>选关</span>
+        </button>
+        <button id="btnTheme" type="button" class="btn-glass px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold text-white flex items-center gap-1.5" title="切换绚丽主题">
+          <span id="themeIcon">🌌</span><span class="hidden sm:inline" id="themeLabel">极光</span>
+        </button>
+        <button id="btnSound" type="button" class="btn-glass w-9 h-9 rounded-xl flex items-center justify-center text-base" title="开关音效" aria-label="开关音效">
+          🔊
+        </button>
+      </div>
+    </header>
+
+    <!-- Stats Bar -->
+    <section class="grid grid-cols-4 gap-2 sm:gap-3">
+      <div class="glass-panel rounded-xl px-3 py-2 text-center">
+        <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">步数</div>
+        <div class="text-lg sm:text-xl font-extrabold text-sky-300 tabular-nums" id="statMoves">0</div>
+      </div>
+      <div class="glass-panel rounded-xl px-3 py-2 text-center">
+        <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">推箱</div>
+        <div class="text-lg sm:text-xl font-extrabold text-fuchsia-300 tabular-nums" id="statPushes">0</div>
+      </div>
+      <div class="glass-panel rounded-xl px-3 py-2 text-center">
+        <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">已归位</div>
+        <div class="text-lg sm:text-xl font-extrabold text-emerald-300 tabular-nums" id="statProgress">0/2</div>
+      </div>
+      <div class="glass-panel rounded-xl px-3 py-2 text-center">
+        <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">最佳 / 推荐</div>
+        <div class="text-lg sm:text-xl font-extrabold text-amber-300 tabular-nums" id="statBest">— / 6</div>
+      </div>
+    </section>
+
+    <!-- Game Canvas Stage -->
+    <section class="glass-panel rounded-2xl p-2.5 sm:p-3.5 relative">
+      <div id="boardWrapper" class="w-full overflow-hidden rounded-[18px]">
+        <canvas id="gameCanvas" aria-label="推箱子游戏画布"></canvas>
+      </div>
+      <!-- Toast Banner -->
+      <div id="toast" class="pointer-events-none opacity-0 transition-opacity duration-300 absolute bottom-5 left-1/2 -translate-x-1/2 px-4 py-1.5 rounded-full text-xs font-semibold bg-slate-900/90 border border-white/20 text-white shadow-lg">
+        提示信息
+      </div>
+    </section>
+
+    <!-- Action Controls & On-Screen D-Pad -->
+    <section class="glass-panel rounded-2xl px-4 py-3 flex flex-col sm:flex-row items-center justify-between gap-3">
+      <!-- Left: Game Actions -->
+      <div class="flex flex-wrap items-center justify-center gap-2">
+        <button id="btnPrev" type="button" class="btn-glass px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold text-white" title="上一关">
+          ◀ 上一关
+        </button>
+        <button id="btnUndo" type="button" class="btn-glass px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold text-amber-200" title="撤销一步 (Z)">
+          ↩ 撤销
+        </button>
+        <button id="btnRestart" type="button" class="btn-glass px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold text-rose-200" title="重新开始 (R)">
+          ↻ 重置
+        </button>
+        <button id="btnNext" type="button" class="btn-glass px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold text-white" title="下一关">
+          下一关 ▶
+        </button>
+      </div>
+
+      <!-- Right: Touch / Click D-Pad -->
+      <div class="flex items-center gap-3">
+        <div class="hidden md:block text-xs text-slate-300/75 leading-relaxed text-right">
+          <div><kbd class="px-1.5 py-0.5 rounded bg-white/10 text-slate-200 font-mono text-[11px]">WASD</kbd> / 方向键移动</div>
+          <div>支持画布滑动 · <kbd class="px-1.5 py-0.5 rounded bg-white/10 text-slate-200 font-mono text-[11px]">Z</kbd> 撤销 · <kbd class="px-1.5 py-0.5 rounded bg-white/10 text-slate-200 font-mono text-[11px]">R</kbd> 重置</div>
+        </div>
+        <div class="grid grid-cols-3 gap-1.5" aria-label="方向控制键">
+          <div></div>
+          <button type="button" class="dpad-btn" data-dir="up" aria-label="向上">▲</button>
+          <div></div>
+          <button type="button" class="dpad-btn" data-dir="left" aria-label="向左">◀</button>
+          <button type="button" class="dpad-btn" data-dir="down" aria-label="向下">▼</button>
+          <button type="button" class="dpad-btn" data-dir="right" aria-label="向右">▶</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Level Select Modal -->
+  <div id="levelsModal" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4">
+    <div class="glass-panel rounded-3xl w-full max-w-lg p-5 sm:p-6 flex flex-col gap-4 max-h-[85vh]">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-lg font-extrabold gradient-text">选择关卡</h2>
+          <p class="text-xs text-slate-300/80" id="completedSummary">已完成 0 / 10 关</p>
+        </div>
+        <button id="btnCloseLevels" type="button" class="btn-glass w-9 h-9 rounded-xl flex items-center justify-center text-lg text-white" aria-label="关闭选关窗口">
+          ✕
+        </button>
+      </div>
+      <div id="levelsGrid" class="grid grid-cols-2 gap-2.5 overflow-y-auto pr-1"></div>
+    </div>
+  </div>
+
+  <!-- Victory Modal -->
+  <div id="winModal" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4">
+    <div class="glass-panel rounded-3xl w-full max-w-sm p-6 text-center flex flex-col items-center gap-4 border-2 border-emerald-400/40">
+      <div class="w-16 h-16 rounded-2xl btn-vibrant flex items-center justify-center text-3xl shadow-xl">
+        🏆
+      </div>
+      <div>
+        <h2 class="text-2xl font-extrabold gradient-text" id="winTitle">关卡通过！</h2>
+        <p class="text-sm text-slate-300 mt-1" id="winSubtitle">太棒了，所有能量箱已完美归位！</p>
+      </div>
+      <div class="grid grid-cols-3 gap-2 w-full">
+        <div class="bg-white/5 rounded-xl p-2.5 border border-white/10">
+          <div class="text-[11px] text-slate-400">步数</div>
+          <div class="text-lg font-extrabold text-sky-300" id="winMoves">0</div>
+        </div>
+        <div class="bg-white/5 rounded-xl p-2.5 border border-white/10">
+          <div class="text-[11px] text-slate-400">推箱</div>
+          <div class="text-lg font-extrabold text-fuchsia-300" id="winPushes">0</div>
+        </div>
+        <div class="bg-white/5 rounded-xl p-2.5 border border-white/10">
+          <div class="text-[11px] text-slate-400">推荐步数</div>
+          <div class="text-lg font-extrabold text-amber-300" id="winPar">0</div>
+        </div>
+      </div>
+      <div id="winBadge" class="hidden px-3 py-1 rounded-full text-xs font-bold bg-amber-400/20 text-amber-200 border border-amber-300/40">
+        🌟 刷新最佳记录！
+      </div>
+      <div class="flex items-center gap-2.5 w-full mt-1">
+        <button id="btnWinReplay" type="button" class="btn-glass flex-1 py-2.5 rounded-xl text-sm font-bold text-white">
+          重玩本关
+        </button>
+        <button id="btnWinNext" type="button" class="btn-vibrant flex-1 py-2.5 rounded-xl text-sm font-bold text-white">
+          下一关 →
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // ============================================================
+      // 1. Verified Solvable Levels (10 Progressive Puzzles)
+      // ============================================================
+      const LEVELS = [
+        {
+          name: '初试身手',
+          par: 6,
+          map: [
+            '#######',
+            '# . . #',
+            '# $#$ #',
+            '#  @  #',
+            '#     #',
+            '#######'
+          ]
+        },
+        {
+          name: '三箱归位',
+          par: 14,
+          map: [
+            '  ##### ',
+            '###   # ',
+            '# .@$ # ',
+            '### $.# ',
+            '#  .$ # ',
+            '#     # ',
+            '####### '
+          ]
+        },
+        {
+          name: '交叉路口',
+          par: 14,
+          map: [
+            '  #####  ',
+            '  # . #  ',
+            '  # $ #  ',
+            '###$@$###',
+            '# .   . #',
+            '### $ ###',
+            '  # . #  ',
+            '  #####  '
+          ]
+        },
+        {
+          name: '拐角通道',
+          par: 17,
+          map: [
+            '  #####',
+            '  #   #',
+            '###$# #',
+            '# .@  #',
+            '# # $ #',
+            '#  .  #',
+            '#######'
+          ]
+        },
+        {
+          name: '回字迷局',
+          par: 21,
+          map: [
+            ' ########',
+            ' #  ..  #',
+            ' #  $$  #',
+            '## #  # #',
+            '#  $  $ #',
+            '#  ..@  #',
+            '#########'
+          ]
+        },
+        {
+          name: '窄巷调度',
+          par: 23,
+          map: [
+            ' #######',
+            ' #  .  #',
+            '## #.# #',
+            '#  $ $ #',
+            '# #$@$ #',
+            '#  . . #',
+            '########'
+          ]
+        },
+        {
+          name: '双厅流转',
+          par: 28,
+          map: [
+            '  ######',
+            '  #    #',
+            '### ## #',
+            '# $  . #',
+            '# @$ .##',
+            '# $  . #',
+            '###$ . #',
+            '  #  ###',
+            '  ####  '
+          ]
+        },
+        {
+          name: '星际货舱',
+          par: 30,
+          map: [
+            '  ###### ',
+            '  #    # ',
+            '### ## ##',
+            '# .  $  #',
+            '# .#$#@ #',
+            '# .  $  #',
+            '## . $ ##',
+            ' #     # ',
+            ' ####### '
+          ]
+        },
+        {
+          name: '光影回廊',
+          par: 34,
+          map: [
+            '########',
+            '#   #  #',
+            '# $ .  #',
+            '##$#@#.#',
+            '#  $ . #',
+            '#      #',
+            '########'
+          ]
+        },
+        {
+          name: '霓虹迷阵',
+          par: 34,
+          map: [
+            '  ##### ',
+            '###   # ',
+            '#.@$  # ',
+            '### $.# ',
+            '#.##$ # ',
+            '# # . ##',
+            '#$ *$$.#',
+            '#   .  #',
+            '########'
+          ]
+        }
+      ];
+
+      // ============================================================
+      // 2. Vibrant Visual Themes
+      // ============================================================
+      const THEMES = [
+        {
+          id: 'aurora',
+          label: '极光',
+          icon: '🌌',
+          bodyClass: '',
+          boardBg: ['#111827', '#1e1b4b'],
+          floorA: '#232946',
+          floorB: '#283052',
+          floorGrid: 'rgba(148, 163, 184, 0.14)',
+          wallTop: '#4f46e5',
+          wallMid: '#3730a3',
+          wallDark: '#1e1b4b',
+          wallHighlight: '#818cf8',
+          targetCore: '#38bdf8',
+          targetRing: '#e879f9',
+          boxTop: '#fbbf24',
+          boxMid: '#f59e0b',
+          boxDark: '#b45309',
+          boxTrim: '#fef3c7',
+          lockedTop: '#34d399',
+          lockedMid: '#10b981',
+          lockedDark: '#047857',
+          lockedGlow: 'rgba(52, 211, 153, 0.55)',
+          playerBody: '#38bdf8',
+          playerHead: '#f8fafc',
+          playerGlow: 'rgba(56, 189, 248, 0.55)'
+        },
+        {
+          id: 'sakura',
+          label: '樱光',
+          icon: '🌸',
+          bodyClass: 'theme-sakura',
+          boardBg: ['#231130', '#3a1642'],
+          floorA: '#321b42',
+          floorB: '#3a204d',
+          floorGrid: 'rgba(249, 168, 212, 0.16)',
+          wallTop: '#db2777',
+          wallMid: '#9d174d',
+          wallDark: '#500724',
+          wallHighlight: '#f9a8d4',
+          targetCore: '#fb923c',
+          targetRing: '#f472b6',
+          boxTop: '#fde047',
+          boxMid: '#f59e0b',
+          boxDark: '#b45309',
+          boxTrim: '#fef9c3',
+          lockedTop: '#2dd4bf',
+          lockedMid: '#0d9488',
+          lockedDark: '#115e59',
+          lockedGlow: 'rgba(45, 212, 191, 0.55)',
+          playerBody: '#f472b6',
+          playerHead: '#fff1f2',
+          playerGlow: 'rgba(244, 114, 182, 0.6)'
+        },
+        {
+          id: 'emerald',
+          label: '翡翠',
+          icon: '💎',
+          bodyClass: 'theme-emerald',
+          boardBg: ['#062026', '#0d363e'],
+          floorA: '#123840',
+          floorB: '#16424b',
+          floorGrid: 'rgba(110, 231, 183, 0.15)',
+          wallTop: '#0d9488',
+          wallMid: '#0f766e',
+          wallDark: '#134e4a',
+          wallHighlight: '#5eead4',
+          targetCore: '#facc15',
+          targetRing: '#34d399',
+          boxTop: '#fb7185',
+          boxMid: '#e11d48',
+          boxDark: '#9f1239',
+          boxTrim: '#ffe4e6',
+          lockedTop: '#38bdf8',
+          lockedMid: '#0284c7',
+          lockedDark: '#075985',
+          lockedGlow: 'rgba(56, 189, 248, 0.6)',
+          playerBody: '#34d399',
+          playerHead: '#ecfdf5',
+          playerGlow: 'rgba(52, 211, 153, 0.6)'
+        }
+      ];
+
+      // ============================================================
+      // 3. Web Audio Synthesizer (Zero External Assets)
+      // ============================================================
+      const AudioFX = {
+        ctx: null,
+        muted: false,
+        ensure() {
+          if (this.muted) return null;
+          if (!this.ctx) {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (Ctx) this.ctx = new Ctx();
+          }
+          if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+          return this.ctx;
+        },
+        tone(freq, duration, type = 'sine', gainVal = 0.12, slideTo = null, delay = 0) {
+          const ctx = this.ensure();
+          if (!ctx) return;
+          const now = ctx.currentTime + delay;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now);
+          if (slideTo) {
+            osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
+          }
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(gainVal, now + 0.012);
+          gain.gain.exponentialRampToValueAtTime(0.0008, now + duration);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + duration + 0.02);
+        },
+        step() {
+          this.tone(320, 0.06, 'triangle', 0.08, 220);
+        },
+        push() {
+          this.tone(180, 0.11, 'sine', 0.14, 110);
+          this.tone(420, 0.07, 'triangle', 0.06, 260);
+        },
+        lock() {
+          this.tone(523.25, 0.14, 'sine', 0.13);
+          this.tone(659.25, 0.16, 'sine', 0.13, null, 0.06);
+          this.tone(783.99, 0.22, 'triangle', 0.12, null, 0.12);
+        },
+        undo() {
+          this.tone(380, 0.09, 'sine', 0.08, 240);
+        },
+        bump() {
+          this.tone(110, 0.08, 'sawtooth', 0.06, 75);
+        },
+        win() {
+          const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5];
+          notes.forEach((n, idx) => {
+            this.tone(n, 0.28, 'triangle', 0.14, null, idx * 0.08);
+          });
+        }
+      };
+
+      // ============================================================
+      // 4. Persistence Helpers
+      // ============================================================
+      const STORAGE_KEY = 'neon_sokoban_records_v1';
+      let records = {};
+      function loadRecords() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) records = JSON.parse(raw) || {};
+        } catch (_) {
+          records = {};
+        }
+      }
+      function saveRecords() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+        } catch (_) {}
+      }
+
+      // ============================================================
+      // 5. Game State
+      // ============================================================
+      let currentLevelIdx = 0;
+      let themeIdx = 0;
+      let rows = 0;
+      let cols = 0;
+      let walls = [];
+      let playableFloor = [];
+      let targets = [];
+      let boxes = []; // [{ id, r, c, animFromR, animFromC, animT }]
+      let player = { r: 0, c: 0, dir: 'down', animFromR: 0, animFromC: 0, animT: 1 };
+      let history = [];
+      let moves = 0;
+      let pushes = 0;
+      let levelCleared = false;
+      let particles = [];
+      let toastTimer = null;
+      let rafId = null;
+      let lastFrameTime = 0;
+
+      // Layout metrics computed on resize
+      let canvasWidth = 600;
+      let canvasHeight = 450;
+      let tileSize = 48;
+      let offsetX = 0;
+      let offsetY = 0;
+
+      // DOM elements
+      const canvas = document.getElementById('gameCanvas');
+      const ctx = canvas.getContext('2d');
+      const boardWrapper = document.getElementById('boardWrapper');
+      const levelSubtitle = document.getElementById('levelSubtitle');
+      const statMoves = document.getElementById('statMoves');
+      const statPushes = document.getElementById('statPushes');
+      const statProgress = document.getElementById('statProgress');
+      const statBest = document.getElementById('statBest');
+      const btnUndo = document.getElementById('btnUndo');
+      const btnRestart = document.getElementById('btnRestart');
+      const btnPrev = document.getElementById('btnPrev');
+      const btnNext = document.getElementById('btnNext');
+      const btnLevels = document.getElementById('btnLevels');
+      const btnCloseLevels = document.getElementById('btnCloseLevels');
+      const levelsModal = document.getElementById('levelsModal');
+      const levelsGrid = document.getElementById('levelsGrid');
+      const completedSummary = document.getElementById('completedSummary');
+      const winModal = document.getElementById('winModal');
+      const winTitle = document.getElementById('winTitle');
+      const winSubtitle = document.getElementById('winSubtitle');
+      const winMoves = document.getElementById('winMoves');
+      const winPushes = document.getElementById('winPushes');
+      const winPar = document.getElementById('winPar');
+      const winBadge = document.getElementById('winBadge');
+      const btnWinReplay = document.getElementById('btnWinReplay');
+      const btnWinNext = document.getElementById('btnWinNext');
+      const btnTheme = document.getElementById('btnTheme');
+      const themeIcon = document.getElementById('themeIcon');
+      const themeLabel = document.getElementById('themeLabel');
+      const btnSound = document.getElementById('btnSound');
+      const toastEl = document.getElementById('toast');
+
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.remove('opacity-0');
+        toastEl.classList.add('opacity-100');
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          toastEl.classList.remove('opacity-100');
+          toastEl.classList.add('opacity-0');
+        }, 1600);
+      }
+
+      // Flood-fill interior floor cells so outside empty spaces stay clean background
+      function computePlayableFloor(startR, startC) {
+        const floor = Array.from({ length: rows }, () => Array(cols).fill(false));
+        const q = [[startR, startC]];
+        floor[startR][startC] = true;
+        while (q.length) {
+          const [r, c] = q.shift();
+          const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+          for (const [dr, dc] of dirs) {
+            const nr = r + dr;
+            const nc = c + dc;
+            if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && !walls[nr][nc] && !floor[nr][nc]) {
+              floor[nr][nc] = true;
+              q.push([nr, nc]);
+            }
+          }
+        }
+        return floor;
+      }
+
+      function loadLevel(idx) {
+        currentLevelIdx = (idx + LEVELS.length) % LEVELS.length;
+        const lv = LEVELS[currentLevelIdx];
+        rows = lv.map.length;
+        cols = Math.max(...lv.map.map((line) => line.length));
+
+        walls = Array.from({ length: rows }, () => Array(cols).fill(false));
+        targets = Array.from({ length: rows }, () => Array(cols).fill(false));
+        boxes = [];
+        history = [];
+        moves = 0;
+        pushes = 0;
+        levelCleared = false;
+        particles = [];
+        winModal.classList.add('hidden');
+
+        let boxId = 1;
+        for (let r = 0; r < rows; r++) {
+          const line = lv.map[r];
+          for (let c = 0; c < cols; c++) {
+            const ch = line[c] || ' ';
+            if (ch === '#') walls[r][c] = true;
+            if (ch === '.' || ch === '*' || ch === '+') targets[r][c] = true;
+            if (ch === '$' || ch === '*') {
+              boxes.push({ id: boxId++, r, c, animFromR: r, animFromC: c, animT: 1 });
+            }
+            if (ch === '@' || ch === '+') {
+              player = { r, c, dir: 'down', animFromR: r, animFromC: c, animT: 1 };
+            }
+          }
+        }
+
+        playableFloor = computePlayableFloor(player.r, player.c);
+        computeBoardMetrics();
+        updateHUD();
+      }
+
+      function getBoxAt(r, c) {
+        return boxes.find((b) => b.r === r && b.c === c) || null;
+      }
+
+      function countLockedBoxes() {
+        let count = 0;
+        for (const b of boxes) {
+          if (targets[b.r][b.c]) count++;
+        }
+        return count;
+      }
+
+      function updateHUD() {
+        const lv = LEVELS[currentLevelIdx];
+        const locked = countLockedBoxes();
+        levelSubtitle.textContent = `第 ${currentLevelIdx + 1} / ${LEVELS.length} 关 · ${lv.name}`;
+        statMoves.textContent = String(moves);
+        statPushes.textContent = String(pushes);
+        statProgress.textContent = `${locked}/${boxes.length}`;
+        const best = records[currentLevelIdx];
+        statBest.textContent = `${best ? best : '—'} / ${lv.par}`;
+        btnUndo.disabled = history.length === 0 || levelCleared;
+        btnPrev.disabled = currentLevelIdx === 0;
+        btnNext.disabled = currentLevelIdx === LEVELS.length - 1;
+      }
+
+      function spawnParticles(gridR, gridC, colorList, count = 18, speed = 130) {
+        const cx = offsetX + (gridC + 0.5) * tileSize;
+        const cy = offsetY + (gridR + 0.5) * tileSize;
+        for (let i = 0; i < count; i++) {
+          const angle = Math.random() * Math.PI * 2;
+          const spd = (0.35 + Math.random() * 0.85) * speed;
+          particles.push({
+            x: cx,
+            y: cy,
+            vx: Math.cos(angle) * spd,
+            vy: Math.sin(angle) * spd - 20,
+            size: 2.5 + Math.random() * 4,
+            color: colorList[Math.floor(Math.random() * colorList.length)],
+            life: 1,
+            decay: 1.2 + Math.random() * 0.9
+          });
+        }
+      }
+
+      function spawnCelebration() {
+        const colors = ['#38bdf8', '#f472b6', '#fbbf24', '#34d399', '#a855f7', '#ffffff'];
+        for (let burst = 0; burst < 4; burst++) {
+          const bx = canvasWidth * (0.2 + burst * 0.2);
+          const by = canvasHeight * (0.25 + (burst % 2) * 0.2);
+          for (let i = 0; i < 24; i++) {
+            const angle = Math.random() * Math.PI * 2;
+            const spd = 70 + Math.random() * 190;
+            particles.push({
+              x: bx,
+              y: by,
+              vx: Math.cos(angle) * spd,
+              vy: Math.sin(angle) * spd - 40,
+              size: 3 + Math.random() * 4.5,
+              color: colors[Math.floor(Math.random() * colors.length)],
+              life: 1,
+              decay: 0.7 + Math.random() * 0.6
+            });
+          }
+        }
+      }
+
+      function tryMove(dr, dc, dirName) {
+        if (levelCleared || !levelsModal.classList.contains('hidden')) return;
+        player.dir = dirName;
+        const nr = player.r + dr;
+        const nc = player.c + dc;
+
+        if (nr < 0 || nr >= rows || nc < 0 || nc >= cols || walls[nr][nc]) {
+          AudioFX.bump();
+          return;
+        }
+
+        const box = getBoxAt(nr, nc);
+        if (box) {
+          const br = nr + dr;
+          const bc = nc + dc;
+          if (br < 0 || br >= rows || bc < 0 || bc >= cols || walls[br][bc] || getBoxAt(br, bc)) {
+            AudioFX.bump();
+            return;
+          }
+
+          // Save snapshot for undo
+          history.push({
+            pr: player.r,
+            pc: player.c,
+            pdir: player.dir,
+            boxId: box.id,
+            br: box.r,
+            bc: box.c,
+            moves,
+            pushes
+          });
+
+          // Animate player & box
+          player.animFromR = player.r;
+          player.animFromC = player.c;
+          player.r = nr;
+          player.c = nc;
+          player.animT = 0;
+
+          box.animFromR = box.r;
+          box.animFromC = box.c;
+          box.r = br;
+          box.c = bc;
+          box.animT = 0;
+
+          moves++;
+          pushes++;
+
+          if (targets[br][bc]) {
+            AudioFX.lock();
+            spawnParticles(br, bc, ['#34d399', '#38bdf8', '#fde047', '#ffffff'], 22, 150);
+          } else {
+            AudioFX.push();
+            spawnParticles(br, bc, ['#fbbf24', '#f472b6', '#ffffff'], 8, 70);
+          }
+        } else {
+          // Simple walk
+          history.push({
+            pr: player.r,
+            pc: player.c,
+            pdir: player.dir,
+            boxId: null,
+            moves,
+            pushes
+          });
+
+          player.animFromR = player.r;
+          player.animFromC = player.c;
+          player.r = nr;
+          player.c = nc;
+          player.animT = 0;
+
+          moves++;
+          AudioFX.step();
+        }
+
+        updateHUD();
+        checkWin();
+      }
+
+      function undoMove() {
+        if (history.length === 0 || levelCleared) return;
+        const snap = history.pop();
+        player.animFromR = player.r;
+        player.animFromC = player.c;
+        player.r = snap.pr;
+        player.c = snap.pc;
+        player.dir = snap.pdir;
+        player.animT = 0;
+
+        if (snap.boxId !== null) {
+          const box = boxes.find((b) => b.id === snap.boxId);
+          if (box) {
+            box.animFromR = box.r;
+            box.animFromC = box.c;
+            box.r = snap.br;
+            box.c = snap.bc;
+            box.animT = 0;
+          }
+        }
+
+        moves = snap.moves;
+        pushes = snap.pushes;
+        AudioFX.undo();
+        updateHUD();
+      }
+
+      function checkWin() {
+        if (countLockedBoxes() === boxes.length) {
+          levelCleared = true;
+          const prevBest = records[currentLevelIdx];
+          const isNewBest = !prevBest || moves < prevBest;
+          if (isNewBest) {
+            records[currentLevelIdx] = moves;
+            saveRecords();
+          }
+          updateHUD();
+          AudioFX.win();
+          spawnCelebration();
+
+          const lv = LEVELS[currentLevelIdx];
+          const isLast = currentLevelIdx === LEVELS.length - 1;
+          winTitle.textContent = isLast ? '全部通关！🎉' : `第 ${currentLevelIdx + 1} 关通过！`;
+          winSubtitle.textContent = isLast
+            ? '恭喜你征服了全部 10 个星光关卡！'
+            : `「${lv.name}」所有能量箱已完美归位`;
+          winMoves.textContent = String(moves);
+          winPushes.textContent = String(pushes);
+          winPar.textContent = String(lv.par);
+          winBadge.classList.toggle('hidden', !isNewBest);
+          btnWinNext.textContent = isLast ? '回到第 1 关' : '下一关 →';
+
+          setTimeout(() => {
+            if (levelCleared) winModal.classList.remove('hidden');
+          }, 380);
+        }
+      }
+
+      // ============================================================
+      // 6. Canvas Sizing & High-DPI Crisp Rendering
+      // ============================================================
+      function computeBoardMetrics() {
+        const rect = boardWrapper.getBoundingClientRect();
+        canvasWidth = Math.max(260, Math.floor(rect.width));
+        canvasHeight = Math.max(240, Math.floor(rect.height));
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        canvas.width = Math.floor(canvasWidth * dpr);
+        canvas.height = Math.floor(canvasHeight * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        const pad = 20;
+        const availW = canvasWidth - pad * 2;
+        const availH = canvasHeight - pad * 2;
+        tileSize = Math.floor(Math.min(availW / Math.max(cols, 1), availH / Math.max(rows, 1)));
+        tileSize = Math.max(24, Math.min(tileSize, 74));
+
+        offsetX = Math.floor((canvasWidth - tileSize * cols) / 2);
+        offsetY = Math.floor((canvasHeight - tileSize * rows) / 2);
+      }
+
+      function drawRoundedRect(x, y, w, h, r) {
+        const rad = Math.min(r, w / 2, h / 2);
+        ctx.beginPath();
+        ctx.moveTo(x + rad, y);
+        ctx.arcTo(x + w, y, x + w, y + h, rad);
+        ctx.arcTo(x + w, y + h, x, y + h, rad);
+        ctx.arcTo(x, y + h, x, y, rad);
+        ctx.arcTo(x, y, x + w, y, rad);
+        ctx.closePath();
+      }
+
+      function easeOutCubic(t) {
+        return 1 - Math.pow(1 - t, 3);
+      }
+
+      function render(now) {
+        const dt = Math.min((now - lastFrameTime) / 1000 || 0.016, 0.05);
+        lastFrameTime = now;
+        const theme = THEMES[themeIdx];
+        const pulse = Math.sin(now * 0.0045) * 0.5 + 0.5;
+
+        // Update tweens
+        const animSpeed = 9.5;
+        if (player.animT < 1) player.animT = Math.min(1, player.animT + dt * animSpeed);
+        for (const b of boxes) {
+          if (b.animT < 1) b.animT = Math.min(1, b.animT + dt * animSpeed);
+        }
+
+        // 1. Background gradient
+        const bgGrad = ctx.createLinearGradient(0, 0, canvasWidth, canvasHeight);
+        bgGrad.addColorStop(0, theme.boardBg[0]);
+        bgGrad.addColorStop(1, theme.boardBg[1]);
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+
+        // Subtle starlight dots in background
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.07)';
+        for (let i = 0; i < 18; i++) {
+          const sx = ((i * 97 + 41) % canvasWidth);
+          const sy = ((i * 53 + 29) % canvasHeight);
+          ctx.beginPath();
+          ctx.arc(sx, sy, (i % 2) + 1, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // 2. Floor & Walls
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            const x = offsetX + c * tileSize;
+            const y = offsetY + r * tileSize;
+
+            if (playableFloor[r] && playableFloor[r][c]) {
+              ctx.fillStyle = (r + c) % 2 === 0 ? theme.floorA : theme.floorB;
+              ctx.fillRect(x, y, tileSize, tileSize);
+              ctx.strokeStyle = theme.floorGrid;
+              ctx.lineWidth = 1;
+              ctx.strokeRect(x + 0.5, y + 0.5, tileSize - 1, tileSize - 1);
+            }
+
+            if (walls[r][c]) {
+              drawWall(x, y, tileSize, theme);
+            } else if (targets[r][c]) {
+              drawTarget(x, y, tileSize, theme, pulse);
+            }
+          }
+        }
+
+        // 3. Boxes
+        for (const b of boxes) {
+          const t = easeOutCubic(b.animT);
+          const drawR = b.animFromR + (b.r - b.animFromR) * t;
+          const drawC = b.animFromC + (b.c - b.animFromC) * t;
+          const x = offsetX + drawC * tileSize;
+          const y = offsetY + drawR * tileSize;
+          const locked = targets[b.r][b.c];
+          drawBox(x, y, tileSize, theme, locked, pulse);
+        }
+
+        // 4. Player
+        const pt = easeOutCubic(player.animT);
+        const pr = player.animFromR + (player.r - player.animFromR) * pt;
+        const pc = player.animFromC + (player.c - player.animFromC) * pt;
+        drawPlayer(offsetX + pc * tileSize, offsetY + pr * tileSize, tileSize, theme, player.dir, pulse);
+
+        // 5. Particles
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.vy += 240 * dt;
+          p.life -= p.decay * dt;
+          if (p.life <= 0) {
+            particles.splice(i, 1);
+            continue;
+          }
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, p.life);
+          ctx.fillStyle = p.color;
+          ctx.shadowColor = p.color;
+          ctx.shadowBlur = 8;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        rafId = requestAnimationFrame(render);
+      }
+
+      function drawWall(x, y, s, theme) {
+        const pad = Math.max(1.5, s * 0.04);
+        const rx = x + pad;
+        const ry = y + pad;
+        const rw = s - pad * 2;
+        const rh = s - pad * 2;
+
+        // Outer base block
+        const grad = ctx.createLinearGradient(rx, ry, rx, ry + rh);
+        grad.addColorStop(0, theme.wallTop);
+        grad.addColorStop(0.65, theme.wallMid);
+        grad.addColorStop(1, theme.wallDark);
+        drawRoundedRect(rx, ry, rw, rh, s * 0.16);
+        ctx.fillStyle = grad;
+        ctx.fill();
+
+        // Top luminous bevel
+        ctx.strokeStyle = theme.wallHighlight;
+        ctx.lineWidth = Math.max(1.2, s * 0.04);
+        ctx.globalAlpha = 0.55;
+        drawRoundedRect(rx + 1, ry + 1, rw - 2, rh - 2, s * 0.14);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+
+        // Inner crystal facet
+        const inset = s * 0.22;
+        drawRoundedRect(rx + inset, ry + inset, rw - inset * 2, rh - inset * 2, s * 0.08);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.10)';
+        ctx.fill();
+      }
+
+      function drawTarget(x, y, s, theme, pulse) {
+        const cx = x + s / 2;
+        const cy = y + s / 2;
+        const baseR = s * 0.28;
+
+        ctx.save();
+        // Outer pulsing ring
+        ctx.beginPath();
+        ctx.arc(cx, cy, baseR + pulse * s * 0.06, 0, Math.PI * 2);
+        ctx.strokeStyle = theme.targetRing;
+        ctx.lineWidth = Math.max(2, s * 0.055);
+        ctx.globalAlpha = 0.45 + pulse * 0.4;
+        ctx.shadowColor = theme.targetRing;
+        ctx.shadowBlur = 12;
+        ctx.stroke();
+
+        // Inner glowing diamond/orb
+        ctx.beginPath();
+        ctx.arc(cx, cy, s * 0.14, 0, Math.PI * 2);
+        ctx.fillStyle = theme.targetCore;
+        ctx.globalAlpha = 0.85;
+        ctx.shadowColor = theme.targetCore;
+        ctx.shadowBlur = 10;
+        ctx.fill();
+
+        // Crisp white center dot
+        ctx.beginPath();
+        ctx.arc(cx, cy, s * 0.055, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.globalAlpha = 0.95;
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function drawBox(x, y, s, theme, locked, pulse) {
+        const pad = s * 0.10;
+        const bx = x + pad;
+        const by = y + pad;
+        const bw = s - pad * 2;
+        const bh = s - pad * 2;
+
+        ctx.save();
+        if (locked) {
+          ctx.shadowColor = theme.lockedGlow;
+          ctx.shadowBlur = 14 + pulse * 6;
+        } else {
+          ctx.shadowColor = 'rgba(0, 0, 0, 0.42)';
+          ctx.shadowBlur = 8;
+          ctx.shadowOffsetY = 3;
+        }
+
+        const grad = ctx.createLinearGradient(bx, by, bx + bw, by + bh);
+        if (locked) {
+          grad.addColorStop(0, theme.lockedTop);
+          grad.addColorStop(0.55, theme.lockedMid);
+          grad.addColorStop(1, theme.lockedDark);
+        } else {
+          grad.addColorStop(0, theme.boxTop);
+          grad.addColorStop(0.55, theme.boxMid);
+          grad.addColorStop(1, theme.boxDark);
+        }
+
+        drawRoundedRect(bx, by, bw, bh, s * 0.18);
+        ctx.fillStyle = grad;
+        ctx.fill();
+        ctx.restore();
+
+        // Crisp border frame
+        drawRoundedRect(bx + 1, by + 1, bw - 2, bh - 2, s * 0.16);
+        ctx.strokeStyle = locked ? 'rgba(255, 255, 255, 0.78)' : theme.boxTrim;
+        ctx.lineWidth = Math.max(1.5, s * 0.045);
+        ctx.stroke();
+
+        // Inner panel
+        const inset = bw * 0.18;
+        drawRoundedRect(bx + inset, by + inset, bw - inset * 2, bh - inset * 2, s * 0.08);
+        ctx.fillStyle = locked ? 'rgba(255, 255, 255, 0.18)' : 'rgba(0, 0, 0, 0.14)';
+        ctx.fill();
+
+        // Center emblem: checkmark if locked, crisp diamond/X brace if unlocked
+        const cx = x + s / 2;
+        const cy = y + s / 2;
+        ctx.save();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        if (locked) {
+          ctx.lineWidth = Math.max(2.2, s * 0.075);
+          ctx.beginPath();
+          ctx.moveTo(cx - bw * 0.17, cy + bh * 0.01);
+          ctx.lineTo(cx - bw * 0.04, cy + bh * 0.15);
+          ctx.lineTo(cx + bw * 0.20, cy - bh * 0.14);
+          ctx.stroke();
+        } else {
+          ctx.globalAlpha = 0.85;
+          ctx.lineWidth = Math.max(1.8, s * 0.055);
+          const d = bw * 0.16;
+          ctx.beginPath();
+          ctx.moveTo(cx - d, cy - d);
+          ctx.lineTo(cx + d, cy + d);
+          ctx.moveTo(cx + d, cy - d);
+          ctx.lineTo(cx - d, cy + d);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function drawPlayer(x, y, s, theme, dir, pulse) {
+        const cx = x + s / 2;
+        const bob = Math.sin(pulse * Math.PI) * (s * 0.03);
+        const cy = y + s / 2 - bob;
+        const r = s * 0.34;
+
+        ctx.save();
+        // Ground shadow
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+        ctx.beginPath();
+        ctx.ellipse(cx, y + s * 0.84, r * 0.82, r * 0.28, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Outer glowing body
+        ctx.shadowColor = theme.playerGlow;
+        ctx.shadowBlur = 14;
+        const bodyGrad = ctx.createRadialGradient(cx - r * 0.3, cy - r * 0.3, r * 0.1, cx, cy, r);
+        bodyGrad.addColorStop(0, theme.playerHead);
+        bodyGrad.addColorStop(0.55, theme.playerBody);
+        bodyGrad.addColorStop(1, '#1e293b');
+        ctx.fillStyle = bodyGrad;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+
+        // Visor / face plate shifted slightly toward facing direction
+        let dx = 0;
+        let dy = 0;
+        if (dir === 'left') dx = -r * 0.22;
+        if (dir === 'right') dx = r * 0.22;
+        if (dir === 'up') dy = -r * 0.22;
+        if (dir === 'down') dy = r * 0.18;
+
+        const vx = cx + dx;
+        const vy = cy + dy;
+        drawRoundedRect(vx - r * 0.52, vy - r * 0.28, r * 1.04, r * 0.56, r * 0.26);
+        ctx.fillStyle = '#0f172a';
+        ctx.fill();
+
+        // Glowing expressive eyes
+        ctx.fillStyle = '#38bdf8';
+        ctx.shadowColor = '#38bdf8';
+        ctx.shadowBlur = 6;
+        const eyeOffset = r * 0.22;
+        const eyeR = Math.max(2, r * 0.13);
+        ctx.beginPath();
+        ctx.arc(vx - eyeOffset, vy, eyeR, 0, Math.PI * 2);
+        ctx.arc(vx + eyeOffset, vy, eyeR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // ============================================================
+      // 7. Level Selector UI
+      // ============================================================
+      function openLevelsModal() {
+        levelsGrid.innerHTML = '';
+        let doneCount = 0;
+        LEVELS.forEach((lv, idx) => {
+          const best = records[idx];
+          if (best) doneCount++;
+          const isCurrent = idx === currentLevelIdx;
+
+          const card = document.createElement('button');
+          card.type = 'button';
+          card.className = `text-left p-3 rounded-2xl border transition flex items-center justify-between gap-2 ${
+            isCurrent
+              ? 'bg-sky-500/20 border-sky-400/70 shadow-md'
+              : 'bg-white/5 border-white/10 hover:bg-white/12 hover:border-white/25'
+          }`;
+
+          const left = document.createElement('div');
+          left.innerHTML = `
+            <div class="text-xs font-bold text-slate-300">第 ${idx + 1} 关</div>
+            <div class="text-sm font-extrabold text-white mt-0.5">${lv.name}</div>
+            <div class="text-[11px] text-slate-400 mt-0.5">推荐 ${lv.par} 步${best ? ` · 最佳 ${best} 步` : ''}</div>
+          `;
+
+          const badge = document.createElement('div');
+          badge.className = `w-8 h-8 rounded-xl flex items-center justify-center text-sm font-bold shrink-0 ${
+            best
+              ? 'bg-emerald-400/20 text-emerald-300 border border-emerald-400/40'
+              : 'bg-white/5 text-slate-400 border border-white/10'
+          }`;
+          badge.textContent = best ? '✓' : String(idx + 1);
+
+          card.appendChild(left);
+          card.appendChild(badge);
+          card.addEventListener('click', () => {
+            levelsModal.classList.add('hidden');
+            loadLevel(idx);
+          });
+          levelsGrid.appendChild(card);
+        });
+
+        completedSummary.textContent = `已完成 ${doneCount} / ${LEVELS.length} 关`;
+        levelsModal.classList.remove('hidden');
+      }
+
+      // ============================================================
+      // 8. Theme & Sound Toggles
+      // ============================================================
+      function applyTheme(idx) {
+        themeIdx = idx % THEMES.length;
+        const t = THEMES[themeIdx];
+        document.body.classList.remove('theme-sakura', 'theme-emerald');
+        if (t.bodyClass) document.body.classList.add(t.bodyClass);
+        themeIcon.textContent = t.icon;
+        themeLabel.textContent = t.label;
+      }
+
+      function toggleSound() {
+        AudioFX.muted = !AudioFX.muted;
+        btnSound.textContent = AudioFX.muted ? '🔇' : '🔊';
+        showToast(AudioFX.muted ? '音效已关闭' : '音效已开启');
+      }
+
+      // ============================================================
+      // 9. Input Handling (Keyboard, D-Pad, Canvas Tap & Swipe)
+      // ============================================================
+      function handleDirection(dir) {
+        if (dir === 'up') tryMove(-1, 0, 'up');
+        else if (dir === 'down') tryMove(1, 0, 'down');
+        else if (dir === 'left') tryMove(0, -1, 'left');
+        else if (dir === 'right') tryMove(0, 1, 'right');
+      }
+
+      window.addEventListener('keydown', (e) => {
+        const key = e.key.toLowerCase();
+        if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(key)) {
+          e.preventDefault();
+        }
+        if (key === 'arrowup' || key === 'w') handleDirection('up');
+        else if (key === 'arrowdown' || key === 's') handleDirection('down');
+        else if (key === 'arrowleft' || key === 'a') handleDirection('left');
+        else if (key === 'arrowright' || key === 'd') handleDirection('right');
+        else if (key === 'z' || key === 'backspace') undoMove();
+        else if (key === 'r') {
+          loadLevel(currentLevelIdx);
+          showToast('已重置当前关卡');
+        } else if (key === 'escape') {
+          levelsModal.classList.add('hidden');
+        }
+      });
+
+      // Touch swipe + click-adjacent on canvas
+      let pointerStart = null;
+      canvas.addEventListener('pointerdown', (e) => {
+        pointerStart = { x: e.clientX, y: e.clientY };
+      });
+      canvas.addEventListener('pointerup', (e) => {
+        if (!pointerStart) return;
+        const dx = e.clientX - pointerStart.x;
+        const dy = e.clientY - pointerStart.y;
+        const dist = Math.hypot(dx, dy);
+        pointerStart = null;
+
+        if (dist > 24) {
+          if (Math.abs(dx) > Math.abs(dy)) {
+            handleDirection(dx > 0 ? 'right' : 'left');
+          } else {
+            handleDirection(dy > 0 ? 'down' : 'up');
+          }
+          return;
+        }
+
+        // Tap/click on an adjacent tile or along player's row/col
+        const rect = canvas.getBoundingClientRect();
+        const cx = e.clientX - rect.left;
+        const cy = e.clientY - rect.top;
+        const c = Math.floor((cx - offsetX) / tileSize);
+        const r = Math.floor((cy - offsetY) / tileSize);
+        const dr = r - player.r;
+        const dc = c - player.c;
+        if (dr === 0 && dc === 0) return;
+        if (Math.abs(dr) >= Math.abs(dc)) {
+          handleDirection(dr > 0 ? 'down' : 'up');
+        } else {
+          handleDirection(dc > 0 ? 'right' : 'left');
+        }
+      });
+
+      // Buttons
+      document.querySelectorAll('.dpad-btn').forEach((btn) => {
+        btn.addEventListener('click', () => handleDirection(btn.dataset.dir));
+      });
+      btnUndo.addEventListener('click', undoMove);
+      btnRestart.addEventListener('click', () => {
+        loadLevel(currentLevelIdx);
+        showToast('已重置当前关卡');
+      });
+      btnPrev.addEventListener('click', () => {
+        if (currentLevelIdx > 0) loadLevel(currentLevelIdx - 1);
+      });
+      btnNext.addEventListener('click', () => {
+        if (currentLevelIdx < LEVELS.length - 1) loadLevel(currentLevelIdx + 1);
+      });
+      btnLevels.addEventListener('click', openLevelsModal);
+      btnCloseLevels.addEventListener('click', () => levelsModal.classList.add('hidden'));
+      levelsModal.addEventListener('click', (e) => {
+        if (e.target === levelsModal) levelsModal.classList.add('hidden');
+      });
+      btnWinReplay.addEventListener('click', () => loadLevel(currentLevelIdx));
+      btnWinNext.addEventListener('click', () => {
+        const nextIdx = currentLevelIdx === LEVELS.length - 1 ? 0 : currentLevelIdx + 1;
+        loadLevel(nextIdx);
+      });
+      btnTheme.addEventListener('click', () => {
+        applyTheme(themeIdx + 1);
+        showToast(`已切换至「${THEMES[themeIdx].label}」主题`);
+      });
+      btnSound.addEventListener('click', toggleSound);
+
+      // Resize handler
+      window.addEventListener('resize', () => {
+        computeBoardMetrics();
+      });
+
+      // Boot on window.onload
+      window.onload = function () {
+        loadRecords();
+        applyTheme(0);
+        loadLevel(0);
+        if (rafId) cancelAnimationFrame(rafId);
+        lastFrameTime = performance.now();
+        rafId = requestAnimationFrame(render);
+      };
+    })();
+  </script>
+</body>
+</html>
