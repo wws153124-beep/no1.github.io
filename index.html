@@ -50,6 +50,13 @@
     * {
       box-sizing: border-box;
       -webkit-tap-highlight-color: transparent;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      user-select: none;
+    }
+
+    html, body {
+      overscroll-behavior: none;
     }
 
     body {
@@ -58,6 +65,7 @@
       color: #f8fafc;
       min-height: 100vh;
       overflow-x: hidden;
+      touch-action: none;
       transition: background 0.45s ease;
     }
 
@@ -291,7 +299,7 @@
       <div class="flex items-center gap-3">
         <div class="hidden md:block text-xs text-slate-300/75 leading-relaxed text-right">
           <div><kbd class="px-1.5 py-0.5 rounded bg-white/10 text-slate-200 font-mono text-[11px]">WASD</kbd> / 方向键移动</div>
-          <div>支持画布滑动 · <kbd class="px-1.5 py-0.5 rounded bg-white/10 text-slate-200 font-mono text-[11px]">Z</kbd> 撤销 · <kbd class="px-1.5 py-0.5 rounded bg-white/10 text-slate-200 font-mono text-[11px]">R</kbd> 重置</div>
+          <div>全屏手指滑动连续行走 · <kbd class="px-1.5 py-0.5 rounded bg-white/10 text-slate-200 font-mono text-[11px]">Z</kbd> 撤销 · <kbd class="px-1.5 py-0.5 rounded bg-white/10 text-slate-200 font-mono text-[11px]">R</kbd> 重置</div>
         </div>
         <div class="grid grid-cols-3 gap-1.5" aria-label="方向控制键">
           <div></div>
@@ -1423,20 +1431,59 @@
         }
       });
 
-      // Touch swipe + click-adjacent on canvas
-      let pointerStart = null;
-      canvas.addEventListener('pointerdown', (e) => {
-        pointerStart = { x: e.clientX, y: e.clientY };
-      });
-      canvas.addEventListener('pointerup', (e) => {
-        if (!pointerStart) return;
-        const dx = e.clientX - pointerStart.x;
-        const dy = e.clientY - pointerStart.y;
-        const dist = Math.hypot(dx, dy);
-        pointerStart = null;
+      // Full-screen continuous finger-swipe + canvas tap-to-step (iOS/Android/Desktop)
+      const SWIPE_STEP_PX = 28;
+      let swipeState = null;
 
-        if (dist > 24) {
-          if (Math.abs(dx) > Math.abs(dy)) {
+      function isInteractiveTarget(target) {
+        if (!target || !target.closest) return false;
+        return Boolean(target.closest('button, a, input, #levelsModal, #winModal'));
+      }
+
+      function beginSwipe(x, y, onCanvas) {
+        swipeState = {
+          anchorX: x,
+          anchorY: y,
+          startX: x,
+          startY: y,
+          movedSteps: 0,
+          onCanvas
+        };
+      }
+
+      function moveSwipe(x, y) {
+        if (!swipeState) return;
+        const dx = x - swipeState.anchorX;
+        const dy = y - swipeState.anchorY;
+        const absX = Math.abs(dx);
+        const absY = Math.abs(dy);
+
+        if (Math.max(absX, absY) >= SWIPE_STEP_PX) {
+          if (absX >= absY) {
+            handleDirection(dx > 0 ? 'right' : 'left');
+          } else {
+            handleDirection(dy > 0 ? 'down' : 'up');
+          }
+          swipeState.anchorX = x;
+          swipeState.anchorY = y;
+          swipeState.movedSteps++;
+        }
+      }
+
+      function endSwipe(x, y) {
+        if (!swipeState) return;
+        const st = swipeState;
+        swipeState = null;
+
+        if (st.movedSteps > 0) return;
+
+        const dx = x - st.startX;
+        const dy = y - st.startY;
+        const dist = Math.hypot(dx, dy);
+
+        // Quick short flick
+        if (dist >= 16) {
+          if (Math.abs(dx) >= Math.abs(dy)) {
             handleDirection(dx > 0 ? 'right' : 'left');
           } else {
             handleDirection(dy > 0 ? 'down' : 'up');
@@ -1444,20 +1491,65 @@
           return;
         }
 
-        // Tap/click on an adjacent tile or along player's row/col
-        const rect = canvas.getBoundingClientRect();
-        const cx = e.clientX - rect.left;
-        const cy = e.clientY - rect.top;
-        const c = Math.floor((cx - offsetX) / tileSize);
-        const r = Math.floor((cy - offsetY) / tileSize);
-        const dr = r - player.r;
-        const dc = c - player.c;
-        if (dr === 0 && dc === 0) return;
-        if (Math.abs(dr) >= Math.abs(dc)) {
-          handleDirection(dr > 0 ? 'down' : 'up');
-        } else {
-          handleDirection(dc > 0 ? 'right' : 'left');
+        // Single tap on canvas steps toward tapped tile
+        if (st.onCanvas) {
+          const rect = canvas.getBoundingClientRect();
+          const cx = x - rect.left;
+          const cy = y - rect.top;
+          const c = Math.floor((cx - offsetX) / tileSize);
+          const r = Math.floor((cy - offsetY) / tileSize);
+          const dr = r - player.r;
+          const dc = c - player.c;
+          if (dr === 0 && dc === 0) return;
+          if (Math.abs(dr) >= Math.abs(dc)) {
+            handleDirection(dr > 0 ? 'down' : 'up');
+          } else {
+            handleDirection(dc > 0 ? 'right' : 'left');
+          }
         }
+      }
+
+      // Native Touch events (passive: false so mobile Safari/Chrome never scroll during swipe)
+      document.addEventListener('touchstart', (e) => {
+        if (isInteractiveTarget(e.target) || e.touches.length !== 1) return;
+        e.preventDefault();
+        const t = e.touches[0];
+        beginSwipe(t.clientX, t.clientY, e.target === canvas);
+      }, { passive: false });
+
+      document.addEventListener('touchmove', (e) => {
+        if (!swipeState || e.touches.length !== 1) return;
+        e.preventDefault();
+        const t = e.touches[0];
+        moveSwipe(t.clientX, t.clientY);
+      }, { passive: false });
+
+      document.addEventListener('touchend', (e) => {
+        if (!swipeState) return;
+        const t = e.changedTouches[0];
+        if (t) endSwipe(t.clientX, t.clientY);
+        else swipeState = null;
+      }, { passive: false });
+
+      document.addEventListener('touchcancel', () => {
+        swipeState = null;
+      });
+
+      // Mouse drag fallback for desktop users
+      let mouseDragging = false;
+      canvas.addEventListener('mousedown', (e) => {
+        if (e.button !== 0) return;
+        mouseDragging = true;
+        beginSwipe(e.clientX, e.clientY, true);
+      });
+      window.addEventListener('mousemove', (e) => {
+        if (!mouseDragging) return;
+        moveSwipe(e.clientX, e.clientY);
+      });
+      window.addEventListener('mouseup', (e) => {
+        if (!mouseDragging) return;
+        mouseDragging = false;
+        endSwipe(e.clientX, e.clientY);
       });
 
       // Buttons
